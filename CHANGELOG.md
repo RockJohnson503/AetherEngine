@@ -18,6 +18,16 @@ the public-API contract.
   host's own split, or `.mono`, which drops MV-HEVC's second view too. `aetherctl serve` takes it as
   `--stereo multiview`.
 
+- **Hosts can draw both eyes of a 3D Blu-ray MVC remux.** With the new `MVCStereo` trait (off by default),
+  `LoadOptions.decodesMVCStereo` decodes an H.264 MVC track with edge264-mvc (LibEdge264MVC) instead of
+  libavcodec. The base view still plays as the 2D picture. The host reads the other view of the frame on
+  screen with `mvcDependentView(for:)`, and `isMVCStereoActive` turns true at the first one. Before, the
+  engine dropped the dependent view and such a source could only play 2D. This is not Apple spatial
+  video: the engine presents nothing in stereo here, and `stereoPresentation` is unchanged. 8-bit 4:2:0
+  progressive VOD only; anything else plays the base view as before. The `mvcC` record a Matroska track
+  declares is read from the source's own bytes, since libavformat drops it. `aetherctl play` takes it
+  as `--mvc`, and `--reload-applying mvc=true|false` toggles it on a playing session.
+
 ## [7.79.1] - 2026-12-07
 
 ### Fixed

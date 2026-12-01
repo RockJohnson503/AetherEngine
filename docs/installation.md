@@ -55,7 +55,7 @@ The macOS registration path is unchanged.
 
 ## Optional components
 
-Five components are only compiled when a host asks for them. Each sits behind a package trait (a SwiftPM build switch set on the package dependency) that is **off by default**.
+Six components are only compiled when a host asks for them. Each sits behind a package trait (a SwiftPM build switch set on the package dependency) that is **off by default**.
 
 | Trait | Compiles and links | Without it |
 | --- | --- | --- |
@@ -64,6 +64,7 @@ Five components are only compiled when a host asks for them. Each sits behind a 
 | `DualLayerDolbyVision` | the Profile 7 FEL dual-layer composer (`DualLayerVideoDecoder`, its Metal composer and the per-frame display metadata); not recommended for distributed apps, see below | a Profile 7 source keeps the native route whatever `preferDualLayerDolbyVision` asks |
 | `DolbyVisionStillReshaping` | the reshaping that turns a Dolby Vision Profile 5 / AV1 Profile 10.0 frame into a still | such a source has no scrub stills or I-frame stills (`supportsCacheBackedStills` is false), and a held picture comes through the compositor instead of a reshaped still; playback is unaffected |
 | `DolbyVisionFelCurves` | the fold of a Profile 7 FEL enhancement layer into the Profile 8.1 RPU on the native route (the stream's mapping kept, the luma residual added to its luma curve per scene) ([Dolby Vision FEL › Curve fold](dolby-vision-fel.md#7-curve-fold-on-the-native-route)) | the native route's Profile 8.1 conversion drops the enhancement layer |
+| `MVCStereo` | the H.264 MVC decoder ([LibEdge264MVC](https://github.com/RockJohnson503/LibEdge264MVC), edge264-mvc, BSD-3-Clause) that decodes both views of a 3D Blu-ray remux for `decodesMVCStereo` | such a source plays its base view in 2D whatever `decodesMVCStereo` asks |
 
 In the table, the channel bridge is the default audio handling (decode, then re-encode as plain channels without heights). The bed regression builds the height layout from the stream's own lossless 7.1, steered by its objects or heights.
 
@@ -71,6 +72,7 @@ In the table, the channel bridge is the default audio handling (decode, then re-
 
 - `TrueHD Atmos rendering requested but not built in (TrueHDObjectAudio trait off)`
 - `DV P7 dual-layer route: not taken (built without the DualLayerDolbyVision trait)`
+- `[SWHost] MVC: built without the MVCStereo trait; base view only`
 
 One part of `DTSXObjectAudio` does not depend on the trait. The height decoder is FFmpegBuild's patch to libavcodec, which every build links. With the trait off the engine never turns it on, but the code still ships. To leave it out of the binary too, build FFmpegBuild with `--without-dtsx-heights` and point SwiftPM at that build ([FFmpegBuild README](https://github.com/superuser404notfound/FFmpegBuild#building-without-the-dtsx-height-patch)). With the trait on against such a build, the session log says `no x_heights option` and DTS:X keeps the channel bridge.
 
@@ -108,7 +110,7 @@ List the traits on the package dependency:
 1. Patch the generated `.pbxproj` after each generate: a `traits = ( TrueHDObjectAudio, DTSXObjectAudio, );` list in the package's `XCRemoteSwiftPackageReference`, which Xcode 27 builds with.
 2. Depend on a small local package that depends on AetherEngine with the traits set and re-exports it (`@_exported import AetherEngine`). [Probes/AllTraits](../Probes/AllTraits/Package.swift) is such a package with every trait on, and `Probes/DolbyVisionPulse/Device/PulseEngine` one with `DualLayerDolbyVision` alone.
 
-**Building the engine itself** with traits: `swift build --traits TrueHDObjectAudio,DTSXObjectAudio,DualLayerDolbyVision,DolbyVisionFelCurves,DolbyVisionStillReshaping` (or `--enable-all-traits`). CI builds and tests both the default and the all-traits configuration on every change, and nightly builds the all-traits engine for tvOS and iOS through `Probes/AllTraits`.
+**Building the engine itself** with traits: `swift build --traits TrueHDObjectAudio,DTSXObjectAudio,DualLayerDolbyVision,DolbyVisionFelCurves,DolbyVisionStillReshaping,MVCStereo` (or `--enable-all-traits`). CI builds and tests both the default and the all-traits configuration on every change, and nightly builds the all-traits engine for tvOS and iOS through `Probes/AllTraits`.
 
 ## FFmpeg in the same app
 

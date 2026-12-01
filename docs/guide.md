@@ -996,6 +996,7 @@ Details in [formats.md › Audio shaping](formats.md#audio-shaping).
 | `audioDelaySeconds` | Starts the session with a lip-sync offset; `setAudioDelay(_:)` changes it later | 0 |
 | `liveDVRByteBudget` | Lifts the software live DVR ring past 2 GiB, for hours of rewind | nil |
 | `foldsDolbyVisionFEL` | Turns the FEL curve fold off for one load, with the `DolbyVisionFelCurves` trait ([dolby-vision-fel.md](dolby-vision-fel.md#7-curve-fold-on-the-native-route)) | true |
+| `decodesMVCStereo` | Decodes both views of a 3D Blu-ray MVC remux, so the host can draw the two eyes with `mvcDependentView(for:)`. Needs the `MVCStereo` trait ([api.md](api.md#decodesmvcstereo)) | false |
 | `$sourceVideoScan` | Read-only: progressive or interlaced, so a panel can say 1080i instead of guessing 1080p (AE#983) | |
 | `$sourceVideoStereoLayout` | Read-only: the 3D layout the source declares (side by side, over-under, MV-HEVC), so a host need not guess it from the file name | |
 

@@ -5,11 +5,11 @@ import AetherLibavcodec
 import AetherLibavutil
 @testable import AetherEngine
 
-/// The object renderer, the dual-layer composer and the Dolby Vision still reshaping are compiled only
-/// with their package traits, all off by default. A build without one still accepts the option that asks
-/// for it, and the option changes nothing: object audio keeps the channel bridge, a Profile 7 source keeps
-/// the native route, a Profile 5 source yields no still. The track pick is pinned the same way in
-/// `AudioLanguageSelectionTests.withoutTraitNothingIsPreferred`.
+/// The object renderer, the dual-layer composer, the Dolby Vision still reshaping and the MVC decoder are
+/// compiled only with their package traits, all off by default. A build without one still accepts the option
+/// that asks for it, and the option changes nothing: object audio keeps the channel bridge, a Profile 7 source
+/// keeps the native route, a Profile 5 source yields no still, an MVC source plays its base view. The track
+/// pick is pinned the same way in `AudioLanguageSelectionTests.withoutTraitNothingIsPreferred`.
 @Suite("Optional components fall back when their trait is off")
 struct OptionalComponentFallbackTests {
 
@@ -17,7 +17,7 @@ struct OptionalComponentFallbackTests {
     func runtimeQueryMatchesTheBuild() {
         #expect(AetherEngine.OptionalComponent.allCases.map(\.traitName)
                 == ["TrueHDObjectAudio", "DTSXObjectAudio", "DualLayerDolbyVision", "DolbyVisionStillReshaping",
-                    "DolbyVisionFelCurves"])
+                    "DolbyVisionFelCurves", "MVCStereo"])
         #if TrueHDObjectAudio
         #expect(AetherEngine.OptionalComponent.trueHDObjectAudio.isBuiltIn)
         #else
@@ -42,6 +42,11 @@ struct OptionalComponentFallbackTests {
         #expect(AetherEngine.OptionalComponent.dolbyVisionFelCurves.isBuiltIn)
         #else
         #expect(!AetherEngine.OptionalComponent.dolbyVisionFelCurves.isBuiltIn)
+        #endif
+        #if MVCStereo
+        #expect(AetherEngine.OptionalComponent.mvcStereo.isBuiltIn)
+        #else
+        #expect(!AetherEngine.OptionalComponent.mvcStereo.isBuiltIn)
         #endif
         #expect(AetherEngine.linksTrueHDObjectDecoder == AetherEngine.OptionalComponent.trueHDObjectAudio.isBuiltIn)
         #expect(DualLayerRouteDecision.isBuiltIn == AetherEngine.OptionalComponent.dualLayerDolbyVision.isBuiltIn)
@@ -137,6 +142,17 @@ struct OptionalComponentFallbackTests {
                 rendering: .apac(layout), codecID: AV_CODEC_ID_TRUEHD,
                 profile: AV_PROFILE_TRUEHD_ATMOS, sampleRate: 48_000) == nil)
         }
+    }
+    #endif
+
+    #if !MVCStereo
+    @Test("decodesMVCStereo keeps an MVC source on libavcodec's base view")
+    func mvcSourceKeepsBaseView() {
+        #expect(!SoftwarePlaybackHost.shouldUseMVCDecoder(
+            codecID: AV_CODEC_ID_H264, stereo3DType: AV_STEREO3D_FRAMESEQUENCE, decodesMVCStereo: true,
+            isLive: false, isSourceSeekable: true))
+        #expect(VideoRoutingPolicy.routesSoftwareForMultiviewCarriage(
+            codecID: AV_CODEC_ID_H264, stereo3DType: AV_STEREO3D_FRAMESEQUENCE), "the base view still plays")
     }
     #endif
 

@@ -37,6 +37,7 @@ The software path decodes in the engine and renders through sample-buffer layers
   - VideoToolbox with a libavcodec fallback for VP9.
   - `HardwareVideoDecoder` (VideoToolbox) for HEVC and AV1 Dolby Vision.
   - `DualLayerVideoDecoder` for Dolby Vision FEL.
+  - `MVCVideoDecoder` (edge264-mvc, `MVCStereo` trait) for both views of an H.264 MVC remux under `decodesMVCStereo`. The base view goes on as the picture. Each dependent view waits in `MVCDependentViewTable`, keyed by the base buffer's IOSurface, for the host's `mvcDependentView(for:)`. The decoder skips the frame stages, which would replace that surface.
   - FFmpeg's native decoder for VP8 / MPEG-4 Part 2 / MPEG-2 / VC-1 and the rest.
 - **Audio:** an audio producer (`SoftwareAudioProducing`, the component that turns the audio track into `CMSampleBuffer`s). It does one of three things: libavcodec PCM decode, pass E-AC-3 JOC through compressed, or render an APAC / PCM object-audio bed for TrueHD Atmos and DTS:X (`SoftwareAtmosRoute`).
 - **Rendering:** `AVSampleBufferDisplayLayer` + `AVSampleBufferAudioRenderer`, with `AVSampleBufferRenderSynchronizer` as the master clock.
@@ -45,8 +46,8 @@ The software path decodes in the engine and renders through sample-buffer layers
 Source URL ──► Demuxer ──┬─► video decoder ──► [UpscalingFrameHandler] ──► SampleBufferRenderer
                           │   (SoftwareVideoDecoder,   (opt-in)                     │
                           │    HardwareVideoDecoder,                                ▼
-                          │    DualLayerVideoDecoder)                   AVSampleBufferDisplayLayer
-                          │                                                         ▲
+                          │    DualLayerVideoDecoder,                   AVSampleBufferDisplayLayer
+                          │    MVCVideoDecoder)                                     ▲
                           └─► audio producer ──► AudioOutput ───────────────────────┘
                               (PCM decode, E-AC-3     │          (synchronizer drives the layer's
                                JOC, object-audio bed) ▼           control timebase → A/V sync)

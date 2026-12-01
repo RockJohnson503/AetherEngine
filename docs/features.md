@@ -48,6 +48,7 @@ The engine sends a format to hardware when the platform can decode it, and to it
 - **3D on visionOS:** an MV-HEVC second view and side-by-side or over-under frame packing (HEVC) play in stereo (`LoadOptions.stereoPresentation`). Other platforms play 2D. See [api.md › stereoPresentation](api.md#stereopresentation).
 - **Dolby Vision Profile 20** (Dolby Vision on MV-HEVC, Apple's 3D format) is offered in stereo on visionOS, which is not yet confirmed on a Vision Pro. Every other system plays its base view in 2D as Profile 5, with correct colour.
 - **A 3D session the system refuses** at startup falls back to 2D at the same position instead of failing. See [api.md › stereoPresentation](api.md#stereopresentation).
+- **3D Blu-ray MVC, both views (opt-in):** with the `MVCStereo` trait, `LoadOptions.decodesMVCStereo` decodes both views of an H.264 MVC remux. The base view plays as the 2D picture, and the host fetches the other view with `mvcDependentView(for:)` to draw the two eyes. Without it the base view plays 2D. This is not Apple spatial video. See [api.md › decodesMVCStereo](api.md#decodesmvcstereo).
 - **The declared 3D layout** is published on every platform (`sourceVideoStereoLayout`), so a host can badge a 3D title or draw its views itself. See [api.md › Stereo layout](api.md#stereo-layout).
 
 ## HDR and Dolby Vision

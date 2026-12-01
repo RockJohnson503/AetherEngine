@@ -2748,6 +2748,36 @@ public final class Demuxer: @unchecked Sendable {
     var isFragmentedMP4Container: Bool {
         containerFormatName?.split(separator: ",").contains("mp4") == true
     }
+    /// Random reads of the source's own bytes outside the packet path, for a container element
+    /// libavformat parses but does not expose (an MVC track's `mvcC` record). Takes `accessLock` and
+    /// puts the reader back where it was, latched state included, so peeked packets and the demuxer's
+    /// position survive. Nil for a forward-only or time-addressed source, or one of unknown size.
+    func withSourceBytes<T>(_ body: (_ size: Int64, _ read: (Int64, Int) -> Data?) -> T?) -> T? {
+        accessLock.lock()
+        defer { accessLock.unlock() }
+        guard isSourceSeekable, timeSeekableReader == nil,
+              let pb = formatContext?.pointee.pb else { return nil }
+        let size = avio_size(pb)
+        guard size > 0 else { return nil }
+        let position = avio_tell(pb)
+        let error = pb.pointee.error
+        let eofReached = pb.pointee.eof_reached
+        defer {
+            _ = avio_seek(pb, position, SEEK_SET)
+            pb.pointee.error = error
+            pb.pointee.eof_reached = eofReached
+        }
+        return body(size) { offset, count in
+            guard count > 0, count <= Int(Int32.max), offset >= 0, offset <= size - Int64(count),
+                  avio_seek(pb, offset, SEEK_SET) == offset else { return nil }
+            var data = Data(count: count)
+            let n = data.withUnsafeMutableBytes { raw -> Int32 in
+                guard let base = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return -1 }
+                return avio_read(pb, base, Int32(count))
+            }
+            return n == Int32(count) ? data : nil
+        }
+    }
 
     func splitDisplaySetSubtitleStreamIndices() -> Set<Int32> {
         answeredFromStreams(\.splitDisplaySetSubtitleStreamIndices) {

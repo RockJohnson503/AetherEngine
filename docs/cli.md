@@ -32,6 +32,7 @@ swift run --enable-all-traits aetherctl …     # every trait, DolbyVisionFelCur
 | `DualLayerDolbyVision` | `play --fel`, `--cycle-el`, `--dv-pin`, `feltest`, `elsurvey`, `elframe`, `dmpass` |
 | `DolbyVisionStillReshaping` | Profile 5 / 10.0 stills in `extract` and `play --host-calls` (without it those stills print as nil). Leave it out for the default `scrubpreview` mode, which fails with it. `--enable-all-traits` turns it on too. |
 | `DolbyVisionFelCurves` | `felcurves`; `felcheck` with `DualLayerDolbyVision` as well |
+| `MVCStereo` | `play --mvc` and `--reload-applying mvc=true` (without it the session plays the base view) |
 
 Some drills (`bgaudio`, `play --host-calls stallclock`, `play --dv-pin`) use DEBUG-only engine hooks. Build a debug binary for them with `swift build --product aetherctl`.
 
@@ -649,6 +650,7 @@ Other lines `play` prints:
 | `--dv-base-layer-p7` | `LoadOptions.dolbyVisionHandling = .baseLayerOnlyForProfile7` (AE#1157): the base layer for a Profile 7 source only. The `[AetherEngine] dolbyVisionHandling=` line says which way it resolved. `play` only, and not together with `--dv-base-layer`. | off |
 | `--fel` | `LoadOptions.preferDualLayerDolbyVision = true`. | off |
 | `--fel-output` | `LoadOptions.dualLayerRoute = .avPlayerOutput`. Needs `--fel`. | off |
+| `--mvc` | `LoadOptions.decodesMVCStereo = true`. See [3D Blu-ray MVC](#3d-blu-ray-mvc---mvc). | off |
 | `--surface` / `--window` | Presents into a 1280x720 window (macOS only). Same flag. | off |
 | `--cycle-el <seconds>` | Flips the FEL residual off and on every period (at least 0.1). | off |
 | `--dv-pin <spec>` | DEBUG: pulses a pinned frame's DV metadata. | off |
@@ -1007,6 +1009,7 @@ The mid-session switch is the harder case. At load the offset is just a number h
 | `dolby-vision` | a `DolbyVisionHandling` raw value, for example `baseLayerOnly` | `dolbyVisionHandling` |
 | `untagged-color` | `standard\|hdr10\|hlg` | `untaggedVideoColor` (AE#1103), the per-title "Force HDR" switch a host offers |
 | `prefer-dual-layer-dv` (alias `fel-mode`) | `true\|false` | `LoadOptions.preferDualLayerDolbyVision`, so a running session can move on or off the Profile 7 FEL route |
+| `mvc` | `true\|false` | `LoadOptions.decodesMVCStereo`, the 2D / 3D toggle a host offers for an H.264 MVC source |
 | `is-live` | `true\|false` | Drives the refusal: a field that names the session must be observably refused, not observably ignored. |
 | `autoplay` | `true\|false` | Drives the third answer: a field the session owns, neither refused nor applied. |
 
@@ -1061,6 +1064,14 @@ See [dolby-vision-fel.md](dolby-vision-fel.md).
 - It does not change the packaging of a Profile 5 / 8.1 / 8.4 source. Those carry their `dvcC` and `SUPPLEMENTAL-CODECS` on every display since 6.72.0 / 6.73.0.
 - Profile 7 and AV1 Dolby Vision are still gated on it.
 - A wrong claim costs one in-place media-playlist fallback, not the item.
+
+### 3D Blu-ray MVC (`--mvc`)
+
+**`play --mvc`** sets `LoadOptions.decodesMVCStereo = true`, so an H.264 MVC source is decoded with both views ([api.md › decodesMVCStereo](api.md#decodesmvcstereo)). It needs a build with the `MVCStereo` trait (`swift run --traits MVCStereo aetherctl …`). Without the trait the run plays the base view, as without the flag.
+
+- `[SWHost] selected MVCVideoDecoder (edge264, both views)` says the MVC decoder runs. Without that line the session plays the base view on libavcodec.
+- `MVC isMVCStereoActive=true` prints when the first frame arrives with its dependent view. `=false` prints when a reload or the stop resets it.
+- `--reload-applying mvc=false`, or `mvc=true` on a load without `--mvc`, is the 2D / 3D toggle a host offers. On a MakeMKV 3D remux both directions rebuild the session, resume at the same position, and the `MVC` line follows the toggle.
 
 ### Upscaling (`--upscale`)
 

@@ -44,7 +44,7 @@ The audio columns describe the native path. The software host decodes every trac
 | --- | --- | --- | --- |
 | H.264, progressive | Yes | Native | Software where VideoToolbox lacks the profile (High 4:2:2 / 4:4:4 / High 10), and High 4:2:2 / 4:4:4 on tvOS VOD ([why](#high-profiles-without-a-hardware-decoder)) |
 | H.264, interlaced | Yes | Software, deinterlaced | On VOD the field order is checked first; progressive content goes back to native ([Interlaced H.264](#interlaced-h264)) |
-| H.264 MVC (3D Blu-ray, both views in one track) | Base view, 2D | Software | [3D Blu-ray MVC](#3d-blu-ray-mvc) |
+| H.264 MVC (3D Blu-ray, both views in one track) | Base view, 2D; both views to the host with `decodesMVCStereo` | Software | [3D Blu-ray MVC](#3d-blu-ray-mvc) |
 | HEVC Main / Main 10 | Yes | Native | HEVC Rext (4:2:2 / 4:4:4 / 12-bit) goes software where VideoToolbox has no decoder for it |
 | MV-HEVC | Yes | Native | Base layer, or stereo on visionOS ([3D Blu-ray MVC](#3d-blu-ray-mvc)) |
 | AV1 Main | Yes | Native on iPhone, iPad, Mac and Vision Pro chips with hardware AV1 (A17 Pro, M3 and later), software elsewhere, every Apple TV included | [AV1](#av1) |
@@ -252,7 +252,7 @@ Native AVPlayer path, VideoToolbox:
 | Interlaced H.264 | AVPlayer does not deinterlace, so 1080i / 576i broadcast would show combing (#107). Routed on the declared field order, checked against decoded frames on VOD (#232) | libavcodec + `DeinterlaceFilter` |
 | H.264 High 4:2:2 / 4:4:4 / High 10, HEVC Rext, where VideoToolbox lacks the profile | The native path reaches `readyToPlay` and renders nothing (`VTCapabilityProbe.canHardwareDecode`, VOD) | libavcodec |
 | H.264 High 4:2:2 / 4:4:4 on tvOS, VOD, without the probe | The native path shows the first picture only after tens of seconds ([High profiles without a hardware decoder](#high-profiles-without-a-hardware-decoder)) | libavcodec |
-| H.264 with both MVC stereo views in one track | VideoToolbox is handed both views in one sample and renders nothing (#435) | libavcodec (base view) |
+| H.264 with both MVC stereo views in one track | VideoToolbox is handed both views in one sample and renders nothing (#435) | libavcodec (base view), or edge264 (both views) with `decodesMVCStereo` and the `MVCStereo` trait |
 | Dolby Vision Profile 7 FEL, opt-in | `preferDualLayerDolbyVision` with the `DualLayerDolbyVision` trait composes both layers here ([Profile 7](#profile-7)) | VideoToolbox, both layers, plus the Metal composer |
 | Upscaling, opt-in | With `upscalesLowResolutionVideo` or `upscalesFullHDVideo`, a source the route accepts moves here for the Metal scaler, and returns to native when the stage is dropped (#846, [Upscaling](#upscaling)) | The source's usual decoder |
 | HDR10 tone map, opt-in | With `videoProcessing`, an HDR10 source brighter than the target moves here for the tone map, and returns to native when the processing is dropped (#957, [Tone map to the display's peak](#tone-map-to-the-displays-peak)) | The source's usual decoder |
@@ -367,7 +367,13 @@ This covers H.264 that carries both stereo views inside one track. That is how a
 - The decision is the container's declaration, read at load. There is no probe.
 - The frame-packed modes (side by side, top / bottom, checkerboard, row or column interleaved, anaglyph) are single self-contained pictures. They keep the native path with hardware decode. Cropping an eye out of one of those is the host's call, not the engine's.
 - MV-HEVC keeps the native path too: it is Apple's own spatial-video format and AVPlayer plays its base layer.
-- Real MVC 3D output is not offered on any path.
+- The engine presents no MVC stereo itself. A host that wants both eyes asks for them, below.
+- **Both views, opt-in.** With the `MVCStereo` trait and `LoadOptions.decodesMVCStereo`, the track is decoded by edge264-mvc (BSD-3-Clause, prebuilt as LibEdge264MVC) instead of libavcodec. The base view still plays on the display layer as the 2D picture. The dependent view of each picture is kept for the host, which reads it with `AetherEngine.mvcDependentView(for:)` for the frame on screen and draws the two eyes itself. `$isMVCStereoActive` turns true at the first picture that has one. See [api › `decodesMVCStereo`](api.md#decodesmvcstereo).
+  - This is not Apple spatial video. MV-HEVC and frame packing go through `stereoPresentation` and the system's own stereo presentation; this path hands the host two pictures and presents nothing.
+  - 8-bit 4:2:0 progressive only. Anything else, a live stream and a forward-only source play the base view on libavcodec, as without the option.
+  - The dependent view's subset SPS and PPS come from the stream, or from the Matroska track's `mvcC` record, which is read from the source's own bytes (libavformat drops it).
+  - Upscaling does not run on such a session, and `activeUpscale` stays nil.
+  - Both views are decoded on the CPU. M2TS, where the dependent view is a separate stream, is not covered.
 - **Stereo on visionOS.** There, `LoadOptions.stereoPresentation` (default `.automatic`) keeps an MV-HEVC stream's second view. It also presents an HEVC side-by-side or over-under packing as stereo when the container declares it (Matroska `StereoMode`). A host can name the packing per title too (`.sideBySide`, `.overUnder`), or keep MV-HEVC alone and split packed frames itself (`.multiview`). Packing is signalled on HEVC only, so packed H.264 plays 2D. Every other platform plays all of these 2D as described above. See [api › `stereoPresentation`](api.md#stereopresentation).
 - `$sourceVideoStereoLayout` names the layout the source declares, on every platform and whatever the presentation ([api › Stereo layout](api.md#stereo-layout)).
 

@@ -684,7 +684,7 @@ The notable exceptions:
 
 - **`AetherEngine.probe(...)` and `probeDetectingAtmos(...)` are `nonisolated` and synchronous**, and they open the source: a HEAD plus an initial range on a network URL, and a real decode pass for the Atmos variant. Call them from a detached task or a background queue. On the main actor they block it as long as the origin takes, which on a slow origin is seconds. The same holds for `probeDolbyVisionEnhancementLayer(url:options:)`.
 - **The prewarm statics are `nonisolated`**: `prewarm(url:httpHeaders:byteBudget:)`, `isPrewarmed(url:)`, `discardPrewarmedSources()` and `prewarmDualLayerDolbyVision()`. So is `AetherEngine.version`. `defaultPrewarmByteBudget` is not; it is read on the main actor.
-- **`presentationAxisMap` is `nonisolated`**, so a compositor pairing samples off the main actor can convert without hopping actors.
+- **`presentationAxisMap` and `mvcDependentView(for:)` are `nonisolated`**, so a compositor pairing samples off the main actor can convert without hopping actors, and a render loop can fetch the second view of the frame it draws.
 - **The two frame-time observers are `@Sendable` and run on the pipeline's own threads.** `NativeVideoFrameTimeObserver` runs on the producer pump, in decode order. `SoftwareVideoFrameTimeObserver` runs on the software decode thread, inline with the handover to the renderer, in presentation order. Neither may block or assume the main actor.
 - **`EngineLog.handler` and `EngineLog.structuredHandler` fire on whatever thread emitted the line** (demuxer, producer, local server, audio bridge). Hop onto your own queue before writing anywhere.
 
@@ -1394,6 +1394,7 @@ It is per engine instance, so several engines at once can be told apart without 
 | `$sourceDVProfile`, `$sourceVideoFrameRate`, `$sourceVideoBitrate` | Source detail for an info panel. |
 | `$sourceVideoScan` | A `VideoScan` (AE#983): `.progressive`, `.interlaced(VideoFieldOrder)` or `.unknown`. See [Scan type](#scan-type). |
 | `$sourceVideoStereoLayout` | A `VideoStereoLayout?`: the 3D layout the source declares, such as `.sideBySide(rightViewFirst:)` or `.multiview`. nil when it declares none. See [Stereo layout](#stereo-layout). |
+| `$isMVCStereoActive` | True once an H.264 MVC source delivered a frame with its dependent view, under [`decodesMVCStereo`](#decodesmvcstereo). False on every other session. Reset on stop and on every load. |
 | `sourceDVBLCompatID`, `sourceDolbyVisionBaseLayerPresentable` | Read-only source capability snapshot on the main actor (not publishers). See [Dolby Vision base layer](#dolby-vision-base-layer). |
 | `$dolbyVisionConversion` | A `DolbyVisionConversion?`: the Dolby Vision profile rewrite applied to the served stream. nil when the session serves the source's own profile, or no Dolby Vision. Set when the loopback session starts, cleared on stop. See note 1. |
 | `$dolbyVisionFoldState` | A `DolbyVisionFoldState?` (AE#1158): what the FEL curve fold does in this session, `.active`, `.paused(_)`, `.off(_)` with its reason, `.notApplicable` (MEL), `.failed` or `.notBuilt`. nil without a Profile 7 conversion and until the fold is decided; `.off` is decided before the source is read, so a MEL reads it too. See [Dolby Vision FEL › Curve fold](dolby-vision-fel.md#7-curve-fold-on-the-native-route). |
@@ -1445,6 +1446,7 @@ It is per engine instance, so several engines at once can be told apart without 
 - `rightViewFirst` is the declared inverted order: the right view comes first (on the left, on top, or first in time).
 - A packed frame does not declare whether each view keeps full or half size. The frame size and `sourceVideoPixelAspectRatio` tell.
 - It is the declaration, not the presentation. It reads the same under every `stereoPresentation` and on every system, those that play 3D in 2D included.
+- `.frameSequence` is an H.264 MVC stream. The engine shows its base view, the one first in time. [`decodesMVCStereo`](#decodesmvcstereo) also decodes the other view, for a host that draws both.
 - nil before load, without video, when the source declares nothing, and on the probe-free remote-HLS bypass.
 - Only the container's declaration counts. A frame packing SEI in the H.264 or HEVC bitstream, a Matroska anaglyph `StereoMode` (FFmpeg reports no layout for it) and a 3D Blu-ray played from its BDMV folder or ISO all read nil.
 - Kept across reloads, reset on stop. A disc title switch does not re-read it, since a disc's MPEG-TS or PS declares no stereo.
@@ -2797,11 +2799,11 @@ The new session takes the kept segments below the first one missing at or after 
 
 ## Optional components
 
-Five parts of the engine are compiled only with their package trait, all off by default ([Installation › Optional components](installation.md#optional-components)). The options that ask for them stay in the API and do nothing without the trait. So a host compiles the same either way, and asks at run time whether a setting would do anything:
+Six parts of the engine are compiled only with their package trait, all off by default ([Installation › Optional components](installation.md#optional-components)). The options that ask for them stay in the API and do nothing without the trait. So a host compiles the same either way, and asks at run time whether a setting would do anything:
 
 | Symbol | Notes |
 | --- | --- |
-| `AetherEngine.OptionalComponent` | `CaseIterable`. Cases: `.trueHDObjectAudio`, `.dtsxObjectAudio` (`objectAudioRendering` per codec), `.dualLayerDolbyVision` (`preferDualLayerDolbyVision`), `.dolbyVisionStillReshaping` (stills of Dolby Vision Profile 5 / AV1 Profile 10.0 sources), `.dolbyVisionFelCurves` (the FEL curve fold, below). |
+| `AetherEngine.OptionalComponent` | `CaseIterable`. Cases: `.trueHDObjectAudio`, `.dtsxObjectAudio` (`objectAudioRendering` per codec), `.dualLayerDolbyVision` (`preferDualLayerDolbyVision`), `.dolbyVisionStillReshaping` (stills of Dolby Vision Profile 5 / AV1 Profile 10.0 sources), `.dolbyVisionFelCurves` (the FEL curve fold, below), `.mvcStereo` (`decodesMVCStereo`). |
 | `OptionalComponent.isBuiltIn` | Whether this build carries the component. Fixed for the process; hide a toggle whose component reads false. |
 | `OptionalComponent.traitName` | The package trait that compiles it, for a diagnostics screen. |
 
@@ -2946,6 +2948,7 @@ Neither live startup option (`liveStartupGraceSeconds`, `liveStartupSingleSegmen
 | `omitCriteriaColorExtensions` | false | Diagnostic lever: leave colour out of `AVDisplayCriteria` so AVPlayer re-reads it from the bitstream. |
 | `keepDvh1TagWithoutDV` | false | Diagnostic lever: force dvh1 tags and a master playlist regardless of display capability. |
 | `stereoPresentation` | `.automatic` | How a 3D source is presented where the system shows stereo. See [`stereoPresentation`](#stereopresentation). |
+| `decodesMVCStereo` | false | With the `MVCStereo` trait: decode both views of an H.264 MVC (3D Blu-ray) source and hand the host the second one. Ignored without the trait. See [`decodesMVCStereo`](#decodesmvcstereo). |
 
 ### Dolby Vision
 
@@ -3308,6 +3311,32 @@ How a 3D source is presented where the system shows stereo (visionOS; every othe
 - The rewrite also sets the record's version to 1.0. VideoToolbox refuses a Profile 5 record that says 3.0 (`-12910`).
 - Not yet confirmed on a Vision Pro. The macOS 27 AVPlayer and the visionOS 27 simulator both refuse `dvh1.20` over HLS (`-12927` with `CH-STEREO`; macOS says `-11848` without it), while the same init and segments play as a local file on both. On such a refusal the session falls back to 2D (above), so the title still plays.
 - A tuning field: `reloadAtCurrentPosition(applying:)` carries a change.
+
+#### `decodesMVCStereo`
+
+Decodes both views of an H.264 MVC source, for a host that draws the two eyes itself. Such a source is a 3D Blu-ray remux, and `$sourceVideoStereoLayout` reads `.frameSequence`. It plays on the software path either way. Without the option it shows its base view in 2D.
+
+**What the host must do:** take the picture the display layer shows, and ask for its second view with that same buffer.
+
+```swift
+// On the render loop. layer is softwarePiPSource.layer.
+guard let base = layer.sampleBufferRenderer.displayedPixelBuffer() else { return }
+if let dependent = player.mvcDependentView(for: base) {
+    // Draw both. .frameSequence(rightViewFirst: false) means base is the left eye.
+} else {
+    // Draw base in 2D.
+}
+```
+
+- `$isMVCStereoActive` turns true at the first frame that came with its dependent view. While it is false there is nothing to pair, and the picture is 2D.
+- `mvcDependentView(for:)` pairs by the buffer's IOSurface. Pass the buffer the layer returns; a copy or a converted buffer finds nothing. Up to 64 frames are kept, far more than the layer holds.
+- The engine does not present the two views as stereo. Composing them is the host's. This is not `stereoPresentation`, which covers MV-HEVC and frame packing through the system's own stereo presentation, and it is not Apple spatial video. The two options are independent.
+- It takes seekable VOD with progressive 8-bit 4:2:0 video only. Live, a forward-only source, 10-bit, 4:2:2, interlaced, and a stream the MVC decoder cannot open play the base view through libavcodec, as without the option. `$activeVideoDecoder` reads `edge264 H264 MVC (SW)` only when the MVC decoder runs, and a failed open is in the session log.
+- The MVC decoder skips the GPU frame stages, so there is no upscaling (`activeUpscale` stays nil). It decodes on the CPU.
+- The decoder is [edge264-mvc](https://github.com/jens-duttke/edge264-mvc) (BSD-3-Clause), through the `LibEdge264MVC` package. See [formats.md › 3D Blu-ray MVC](formats.md#3d-blu-ray-mvc).
+- A Blu-ray disc source (M2TS, the dependent view in a stream of its own) is not covered.
+- A tuning field: `reloadAtCurrentPosition(applying:)` carries a change, so a 2D / 3D toggle reloads at the same position. The reload resets `$isMVCStereoActive`.
+- Needs the `MVCStereo` trait (`OptionalComponent.mvcStereo`). Without it the option is accepted and changes nothing.
 
 #### `dolbyVisionHandling`
 

@@ -1080,26 +1080,32 @@ final class SoftwareVideoDecoder: VideoDecodingPipeline, @unchecked Sendable {
 
     // MARK: - Decoder-owned pixel buffer pool
 
-    /// Create (or reuse) the decoder-owned CVPixelBufferPool for the given geometry. These
-    /// attributes (IOSurface + Metal compatible, NV12/P010) are the ones the display path has
-    /// always accepted; both the sws path and the hw-deinterlace transfer draw from here.
+    /// Create (or reuse) the decoder-owned CVPixelBufferPool for the given geometry. Both the sws path
+    /// and the hw-deinterlace transfer draw from here.
     private func ensurePixelBufferPool(width: Int, height: Int, format: OutputFormat) -> CVPixelBufferPool? {
         if pixelBufferPool == nil || poolWidth != width || poolHeight != height || poolFormat != format {
-            pixelBufferPool = nil
-            let poolAttrs: NSDictionary = [kCVPixelBufferPoolMinimumBufferCountKey: 6]
-            let pbAttrs: NSDictionary = [
-                kCVPixelBufferPixelFormatTypeKey: format.pixelFormatType,
-                kCVPixelBufferWidthKey: width,
-                kCVPixelBufferHeightKey: height,
-                kCVPixelBufferMetalCompatibilityKey: true,
-                kCVPixelBufferIOSurfacePropertiesKey: NSDictionary(),
-            ]
-            CVPixelBufferPoolCreate(kCFAllocatorDefault, poolAttrs, pbAttrs, &pixelBufferPool)
+            pixelBufferPool = Self.makePixelBufferPool(width: width, height: height, pixelFormatType: format.pixelFormatType)
             poolWidth = width
             poolHeight = height
             poolFormat = format
         }
         return pixelBufferPool
+    }
+
+    /// A pool with the attributes the display path has always accepted (IOSurface + Metal compatible,
+    /// NV12/P010). `MVCVideoDecoder` draws both of its views from pools made here.
+    static func makePixelBufferPool(width: Int, height: Int, pixelFormatType: OSType) -> CVPixelBufferPool? {
+        let poolAttrs: NSDictionary = [kCVPixelBufferPoolMinimumBufferCountKey: 6]
+        let pbAttrs: NSDictionary = [
+            kCVPixelBufferPixelFormatTypeKey: pixelFormatType,
+            kCVPixelBufferWidthKey: width,
+            kCVPixelBufferHeightKey: height,
+            kCVPixelBufferMetalCompatibilityKey: true,
+            kCVPixelBufferIOSurfacePropertiesKey: NSDictionary(),
+        ]
+        var pool: CVPixelBufferPool?
+        CVPixelBufferPoolCreate(kCFAllocatorDefault, poolAttrs, pbAttrs, &pool)
+        return pool
     }
 
     /// GPU-side copy of a hw-deinterlace filter frame into a buffer from our own pool.

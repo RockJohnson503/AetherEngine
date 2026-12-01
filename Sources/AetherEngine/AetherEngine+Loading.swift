@@ -2423,6 +2423,7 @@ extension AetherEngine {
         host.configuredDVProfile = sourceDVProfile
         host.dolbyVisionHandling = sessionDolbyVisionHandling
         host.preferDualLayerDolbyVision = loadedOptions.preferDualLayerDolbyVision
+        host.mvcDependentViews = loadedOptions.decodesMVCStereo ? mvcDependentViews : nil
         host.upscalePlan = upscaleRebuild.plan
         host.upscaleSizePolicy = UpscaleSizePolicy(loadedOptions)
         let processingRebuild = VideoProcessingRouteDecision.forRebuild(
@@ -2467,6 +2468,12 @@ extension AetherEngine {
             Task { @MainActor in
                 guard let self, let host, self.softwareHost === host else { return }
                 self.decodedVideoFormat = format
+            }
+        }
+        host.onFirstMVCDependentView = { [weak self, weak host] in
+            Task { @MainActor in
+                guard let self, let host, self.softwareHost === host else { return }
+                self.isMVCStereoActive = true
             }
         }
         host.onClockHoldTransition = { [weak self, weak host] transition in
@@ -3308,7 +3315,8 @@ extension AetherEngine {
                     hostIndex: softwareHost?.audioStreamIndex ?? -1, requested: audioStreamIndex)
                 activeVideoDecoder = Self.videoDecoderLabel(
                     codecID: preservedVideoCodec,
-                    isSoftware: !(softwareHost?.usesHardwareVideoDecoder ?? false)
+                    isSoftware: !(softwareHost?.usesHardwareVideoDecoder ?? false),
+                    isMVC: softwareHost?.usesMVCVideoDecoder ?? false
                 )
                 // AE#462: the rebuilt host's own resolved index (see the load site).
                 activeAudioDecoder = Self.softwareAudioDecoderLabel(
