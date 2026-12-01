@@ -9,6 +9,9 @@ public enum StereoPresentation: Sendable, Equatable {
     case automatic
     /// 2D, whatever the source says: the base view of an MV-HEVC stream, a packed frame as it is.
     case mono
+    /// An MV-HEVC stream's second view, as under `.automatic`; a packed frame plays as it is (2D). For a host
+    /// that splits packed frames itself.
+    case multiview
     /// Each frame holds the left and the right view side by side (full or half width; a host's per-title
     /// choice, for the many files that say so only in their name).
     case sideBySide
@@ -38,9 +41,9 @@ public enum VideoStereoLayout: Sendable, Equatable {
 extension VideoStereoLayout {
 
     /// The declaration in a stream's stereo side data (`StereoVideoSignal.containerStereo`) and its multilayer
-    /// disposition, nil when there is none. `StereoVideoSignal.resolve` acts on it under `.automatic`, so a host
-    /// reads the same declaration the session plays from. A multilayer stream is `.multiview` whatever side
-    /// data comes with it.
+    /// disposition, nil when there is none. `StereoVideoSignal.resolve` acts on it under the `.automatic` and
+    /// `.multiview` presentations, so a host reads the same declaration the session plays from. A multilayer
+    /// stream is `.multiview` whatever side data comes with it.
     static func resolve(
         multilayer: Bool,
         containerStereo: (type: AVStereo3DType, inverted: Bool)?
@@ -116,15 +119,17 @@ enum StereoVideoSignal: Equatable, Sendable {
             packing = FramePacking(kind: .sideBySide, reversed: false)
         case .overUnder:
             packing = FramePacking(kind: .overUnder, reversed: false)
-        case .automatic:
+        case .automatic, .multiview:
             switch VideoStereoLayout.resolve(multilayer: multilayer, containerStereo: containerStereo) {
             case .multiview?:
                 guard codecID == AV_CODEC_ID_HEVC else { return (nil, "2D: a multilayer stream that is not HEVC") }
                 return (.multiview, "MV-HEVC: second view kept (lhvC, CH-STEREO)")
-            case .sideBySide(let rightViewFirst)?:
+            case .sideBySide(let rightViewFirst)? where presentation == .automatic:
                 packing = FramePacking(kind: .sideBySide, reversed: rightViewFirst)
-            case .overUnder(let rightViewFirst)?:
+            case .overUnder(let rightViewFirst)? where presentation == .automatic:
                 packing = FramePacking(kind: .overUnder, reversed: rightViewFirst)
+            case .sideBySide?, .overUnder?:
+                return (nil, "2D: a packed frame under .multiview (the host splits it itself)")
             default:
                 return (nil, "2D: the source declares no stereo")
             }

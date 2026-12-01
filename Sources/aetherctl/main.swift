@@ -67,7 +67,7 @@ func printUsage() {
 
     Usage:
       aetherctl probe [--untagged-color hdr10|hlg] [--detect-hdr10plus] [--detect-hdr-vivid] [--detect-dv-el] [--detect-atmos] <url>
-      aetherctl serve [--no-dv] [--force-dv] [--dv-base-layer] [--untagged-color hdr10|hlg] [--start-position S] [--iframes] [--atmos-bed 7.1.4 [--bed-format apac|lpcm|auto]] [--audio-index N] [--stereo auto|mono|sbs|ou] <url>
+      aetherctl serve [--no-dv] [--force-dv] [--dv-base-layer] [--untagged-color hdr10|hlg] [--start-position S] [--iframes] [--atmos-bed 7.1.4 [--bed-format apac|lpcm|auto]] [--audio-index N] [--stereo auto|mono|multiview|sbs|ou] <url>
       aetherctl validate [--no-dv] [--force-dv] [--dv-base-layer] <url>
       aetherctl swdecode [--frames N] <url>
       aetherctl bench [--iterations N] [--json out.json] [--baseline base.json] [--tolerance PCT]
@@ -1377,10 +1377,11 @@ if ["probe", "serve", "validate", "swdecode", "extract", "audio", "customio"].co
         print("ERROR: --untagged-color takes standard|hdr10|hlg, got '\(other)'")
         exit(64)
     }
-    // `--stereo auto|mono|sbs|ou`: serve a 3D source the way visionOS gets it, from any system.
+    // `--stereo auto|mono|multiview|sbs|ou`: serve a 3D source the way visionOS gets it, from any system.
     let serveStereo: StereoPresentation? = takeStringFlag("--stereo", from: &rest).map {
         switch $0 {
         case "mono": return .mono
+        case "multiview": return .multiview
         case "sbs": return .sideBySide
         case "ou": return .overUnder
         default: return .automatic

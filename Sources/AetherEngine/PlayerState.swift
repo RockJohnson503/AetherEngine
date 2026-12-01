@@ -791,7 +791,8 @@ public struct LoadOptions: Sendable, Equatable {
     /// How a 3D source is presented where the system shows stereo (visionOS; elsewhere every source plays
     /// 2D as before). `.automatic` (default) keeps an MV-HEVC stream's second view and presents the frame
     /// packing a container declares; `.sideBySide` / `.overUnder` say what the file's name alone says (a
-    /// host's per-title choice); `.mono` plays 2D. Frame packing is signalled on HEVC only: AVPlayer
+    /// host's per-title choice); `.multiview` keeps MV-HEVC's second view and plays a packed frame 2D (a host
+    /// that splits packed frames itself); `.mono` plays 2D. Frame packing is signalled on HEVC only: AVPlayer
     /// refuses it on H.264 over HLS, so an H.264 packed frame plays 2D. See `StereoVideoSignal`. A tuning
     /// field: `reloadAtCurrentPosition(applying:)` carries a change (a viewer's per-title 2D / 3D choice).
     public var stereoPresentation: StereoPresentation = .automatic

@@ -366,7 +366,7 @@ open 'http://127.0.0.1:<port>/<token>/master.m3u8'   # macOS QuickTime
 |---|---|---|
 | `--native-subs <index>` | Turns on the native WebVTT subtitle renditions. `<index>` is ignored. | off |
 | `--iframes` | Lists an I-frame rendition in the master (AE#682). | off |
-| `--stereo auto\|mono\|sbs\|ou` | `LoadOptions.stereoPresentation` for a 3D source. Any other value means `auto`. | what this system gets |
+| `--stereo auto\|mono\|multiview\|sbs\|ou` | `LoadOptions.stereoPresentation` for a 3D source. Any other value means `auto`. | what this system gets |
 | `--no-dv`, `--force-dv`, `--dv-base-layer` | Dolby Vision route. See [Shared flags](#shared-flags). | off |
 | `--start-position S`, `--throttle-kbps N` | See [Shared flags](#shared-flags). | none, no cap |
 | `--atmos-bed <layout>`, `--bed-format apac\|lpcm\|auto`, `--audio-index <n>` | Object-audio bed and audio stream. See [Shared flags](#shared-flags). | off, `apac`, engine choice |
@@ -407,16 +407,17 @@ The log line says which it was: `[HLSVideoEngine] i-frame rendition: served segm
 
 ### Stereo 3D (`--stereo`)
 
-`--stereo auto|mono|sbs|ou` serves a 3D source the way visionOS gets it, from any system (`LoadOptions.stereoPresentation`):
+`--stereo auto|mono|multiview|sbs|ou` serves a 3D source the way visionOS gets it, from any system (`LoadOptions.stereoPresentation`):
 
 - `auto` keeps an MV-HEVC stream's second view (`lhvC` in the init), or presents the frame packing a Matroska `StereoMode` declares.
+- `multiview` keeps an MV-HEVC stream's second view and serves a packed frame 2D (no `vexu`).
 - `sbs` / `ou` say what a file's name says.
 - `mono` plays it 2D.
 
 The log's `[HLSVideoEngine] stereo:` line names what was chosen and why.
 
 - A stereo master carries `REQ-VIDEO-LAYOUT="CH-STEREO"` at `EXT-X-VERSION:12`.
-- A Dolby Vision Profile 20 source is served as `CODECS="dvh1.20.LL"` under `auto` and as `dvh1.05.LL` under `mono`. A Mac's AVPlayer refuses the `dvh1.20` master (`-12927`), so only the `mono` form plays there. The `serve` harness has no 2D fallback, unlike a full session.
+- A Dolby Vision Profile 20 source is served as `CODECS="dvh1.20.LL"` under `auto` and `multiview` and as `dvh1.05.LL` under `mono`. A Mac's AVPlayer refuses the `dvh1.20` master (`-12927`), so only the `mono` form plays there. The `serve` harness has no 2D fallback, unlike a full session.
 - A packed HEVC init carries a `vexu` with `eyes` and `pack`.
 - H.264 stays 2D, because AVPlayer refuses it packed over HLS.
 

@@ -19,6 +19,12 @@ the public-API contract.
   itself had to guess from the file name. It reads the same on every system and under every
   `stereoPresentation`, and is nil when the source declares nothing.
 
+- **Hosts can keep MV-HEVC stereo and split packed frames themselves.** `StereoPresentation.multiview`
+  keeps an MV-HEVC stream's second view and plays a side-by-side or over-under frame 2D. Before, such a
+  host had to pick `.automatic`, where the system also shows the packed frame in stereo on top of the
+  host's own split, or `.mono`, which drops MV-HEVC's second view too. `aetherctl serve` takes it as
+  `--stereo multiview`.
+
 ## [7.77.0] - 2026-11-28
 
 ### Added
