@@ -110,11 +110,12 @@ iOS 18, tvOS 18, macOS 15 and visionOS 1, built with Xcode 27 (Swift 6.4). Toolc
 
 ## Optional components
 
-Five components are only built when you turn on their package trait (a build switch you set on the package dependency):
+Six components are only built when you turn on their package trait (a build switch you set on the package dependency):
 
 - height channels from TrueHD (`TrueHDObjectAudio`) and DTS:X (`DTSXObjectAudio`)
 - the Dolby Vision FEL curve fold (`DolbyVisionFelCurves`) and the FEL dual-layer composer (`DualLayerDolbyVision`), two ways to play Profile 7 Blu-ray sources
 - Dolby Vision stills (`DolbyVisionStillReshaping`)
+- both views of a 3D Blu-ray MVC remux, for a host that draws the two eyes (`MVCStereo`)
 
 They may need third-party patent licences. How to turn them on and which FEL option to choose: [Installation › Optional components](docs/installation.md#optional-components).
 

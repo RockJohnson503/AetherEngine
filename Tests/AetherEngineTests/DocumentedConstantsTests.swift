@@ -675,4 +675,11 @@ final class DocumentedConstantsTests: XCTestCase {
         XCTAssertEqual(DolbyVisionLayerJoin<Int>.agreeingRunForRepair, 16)
         assertDocumented("once sixteen units agreed", try felDocument())
     }
+
+    // MARK: - MVC dependent views (docs/api.md, decodesMVCStereo)
+
+    func testMVCDependentViewBoundMatchesDocumentation() throws {
+        XCTAssertEqual(MVCDependentViewTable.maxEntries, 64)
+        assertDocumented("Up to 64 frames are kept", try documentation())
+    }
 }

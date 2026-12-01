@@ -213,6 +213,10 @@ final class SoftwarePlaybackHost {
     /// Opt-in to full dual-layer Dolby Vision (Profile 7 FEL) decoding and Metal GPU composition over single-layer fallback.
     var preferDualLayerDolbyVision: Bool = false
 
+    /// The engine's dependent-view table when the load opted into `LoadOptions.decodesMVCStereo`; nil keeps
+    /// an MVC source on libavcodec's base view.
+    var mvcDependentViews: MVCDependentViewTable?
+
     /// #846: set by the load before `load(demuxer:...)`; non-nil runs the upscale stage on every decoded frame.
     var upscalePlan: UpscalePlan?
     /// Which scaler a mid-stream size change gets (`FrameUpscaler`); nil keeps the plan's.
@@ -266,6 +270,9 @@ final class SoftwarePlaybackHost {
     /// metadata appears on a decoded frame. Hooked by `AetherEngine` to
     /// upgrade the published `videoFormat` from `.hdr10` → `.hdr10Plus`.
     nonisolated(unsafe) var onFirstHDR10PlusDetected: (@Sendable () -> Void)?
+
+    /// Fires (off-main) once per session, on the first frame the MVC decoder delivers with a dependent view.
+    nonisolated(unsafe) var onFirstMVCDependentView: (@Sendable () -> Void)?
 
     /// Fires (off-main) when the demux loop re-anchors the clock at a first sample past the load anchor,
     /// with the session zero it resolved. Hooked by `AetherEngine` to republish `mediaChapters` from the
@@ -1286,6 +1293,74 @@ final class SoftwarePlaybackHost {
 
     var decodesDualLayer: Bool { Self.isDualLayer(videoDecoder) }
 
+    /// Whether `decoder` is an `MVCVideoDecoder`; always false without the trait.
+    nonisolated static func isMVC(_ decoder: any VideoDecodingPipeline) -> Bool {
+        #if MVCStereo
+        return decoder is MVCVideoDecoder
+        #else
+        return false
+        #endif
+    }
+
+    var usesMVCVideoDecoder: Bool { Self.isMVC(videoDecoder) }
+
+    /// `MVCVideoDecoder` decodes an H.264 track that carries both views (#435's carriage, the one already
+    /// routed here) only when the load asked for the dependent view and the build has the trait. Seekable
+    /// VOD only: the track's `mvcC` record is read from the source's own bytes, and a 3D Blu-ray remux is a file.
+    nonisolated static func shouldUseMVCDecoder(
+        codecID: AVCodecID,
+        stereo3DType: AVStereo3DType?,
+        decodesMVCStereo: Bool,
+        isLive: Bool,
+        isSourceSeekable: Bool
+    ) -> Bool {
+        AetherEngine.OptionalComponent.mvcStereo.isBuiltIn && decodesMVCStereo && !isLive && isSourceSeekable
+            && VideoRoutingPolicy.routesSoftwareForMultiviewCarriage(codecID: codecID, stereo3DType: stereo3DType)
+    }
+
+    /// The decoders the GPU stages never wrap: the dual-layer one (FEL sources are HDR and refused upstream)
+    /// and the MVC one, whose dependent view is paired with the base buffer's surface, which a stage replaces.
+    nonisolated static func bypassesFrameStages(_ decoder: any VideoDecodingPipeline) -> Bool {
+        isDualLayer(decoder) || isMVC(decoder)
+    }
+
+    /// The MVC decoder for this load's video stream when `shouldUseMVCDecoder` takes it, nil otherwise. The
+    /// track's mvcC record is read here, off the main actor: on a network source it costs a range request
+    /// or two.
+    private func makeMVCDecoderIfRequested(
+        demuxer dem: Demuxer,
+        stream: UnsafeMutablePointer<AVStream>
+    ) async -> (any VideoDecodingPipeline)? {
+        #if MVCStereo
+        guard let table = mvcDependentViews, let codecpar = stream.pointee.codecpar,
+              Self.shouldUseMVCDecoder(
+                  codecID: codecpar.pointee.codec_id,
+                  stereo3DType: AetherEngine.stereo3DType(stream: stream),
+                  decodesMVCStereo: true,
+                  isLive: isLive,
+                  isSourceSeekable: dem.isSourceSeekable) else { return nil }
+        let codecPrivate = codecpar.pointee.extradata.map {
+            Array(UnsafeBufferPointer(start: $0, count: Int(max(0, codecpar.pointee.extradata_size))))
+        } ?? []
+        let record = await BlockingWork.detached(priority: .userInitiated) { () -> [UInt8]? in
+            guard dem.containerFormatName?.hasPrefix("matroska") == true else { return nil }
+            return dem.withSourceBytes { size, read in
+                MatroskaMVCConfiguration.record(codecPrivate: codecPrivate, sourceSize: size, read: read)
+            }
+        }.value
+        let decoder = MVCVideoDecoder(dependentViews: table, mvcConfigurationRecord: record)
+        decoder.onFirstDependentView = { [weak self] in self?.onFirstMVCDependentView?() }
+        return decoder
+        #else
+        if mvcDependentViews != nil, let codecpar = stream.pointee.codecpar,
+           VideoRoutingPolicy.routesSoftwareForMultiviewCarriage(
+               codecID: codecpar.pointee.codec_id, stereo3DType: AetherEngine.stereo3DType(stream: stream)) {
+            EngineLog.emit("[SWHost] MVC: built without the MVCStereo trait; base view only", category: .swPlayback)
+        }
+        return nil
+        #endif
+    }
+
     /// Selects and instantiates the appropriate VideoDecodingPipeline based on stream and host options.
     func selectVideoDecoder(
         codecID: AVCodecID,
@@ -1322,7 +1397,7 @@ final class SoftwarePlaybackHost {
     }
 
     /// #846: `handler` wrapped in the upscale stage when a plan is set and a stage builds, else unchanged.
-    /// Never for the dual-layer decoder (FEL sources are HDR and refused upstream).
+    /// Never for the decoders in `bypassesFrameStages`.
     /// #957: the picture processing stage the same way for its own plan (HDR10 only, so never both).
     /// AE#957: without a plan, `AETHER_HDR10_PROBE` wraps it in the HDR10 pass-through probe instead.
     func upscaledFrameHandler(
@@ -1334,7 +1409,7 @@ final class SoftwarePlaybackHost {
         frameToneMapper = nil
         framePipeline?.settle()
         framePipeline = nil
-        if let plan = videoProcessingPlan, upscalePlan == nil, !Self.isDualLayer(decoder) {
+        if let plan = videoProcessingPlan, upscalePlan == nil, !Self.bypassesFrameStages(decoder) {
             #if !targetEnvironment(simulator)
             if #available(tvOS 26, iOS 26, macOS 26, visionOS 26, *) {
                 let interval = frameRate.flatMap { $0.isFinite && $0 > 0 ? 1 / $0 : nil } ?? 1.0 / 25
@@ -1349,11 +1424,11 @@ final class SoftwarePlaybackHost {
             #endif
             return handler
         }
-        if upscalePlan == nil, !Self.isDualLayer(decoder), let settings = HDR10ProbeSettings.fromEnvironment() {
+        if upscalePlan == nil, !Self.bypassesFrameStages(decoder), let settings = HDR10ProbeSettings.fromEnvironment() {
             let probe = HDR10ProbeStage(settings: settings)
             return UpscalingFrameHandler.wrap(handler) { probe.process($0, pts: $1) }
         }
-        guard let plan = upscalePlan, !Self.isDualLayer(decoder) else { return handler }
+        guard let plan = upscalePlan, !Self.bypassesFrameStages(decoder) else { return handler }
         #if !targetEnvironment(simulator)
         if #available(tvOS 26, iOS 26, macOS 26, visionOS 26, *) {
             let interval = frameRate.flatMap { $0.isFinite && $0 > 0 ? 1 / $0 : nil } ?? 1.0 / 25
@@ -1474,6 +1549,10 @@ final class SoftwarePlaybackHost {
             guard !stopRequested else { return }
         }
 
+        let mvcDecoder = await makeMVCDecoderIfRequested(demuxer: dem, stream: vStream)
+        // The mvcC read is a suspension a stop() can land on, like the one above.
+        guard !stopRequested else { return }
+
         // VP9 tries a hardware session with a software fallback at open. HEVC uses VideoToolbox
         // only when the probe proves that this exact format opens a hardware session;
         // everything else -> libavcodec. Replace wholesale to prevent state bleed. #2: HardwareVideoDecoder
@@ -1529,6 +1608,14 @@ final class SoftwarePlaybackHost {
             videoDecoder = HardwareVideoDecoder()
             EngineLog.emit(
                 "[SWHost] selected HardwareVideoDecoder (VT AV1, Dolby Vision 10.1 RPU attached) for codec_id="
+                + "\(vStream.pointee.codecpar?.pointee.codec_id.rawValue ?? 0)",
+                category: .swPlayback
+            )
+        } else if let mvcDecoder {
+            videoDecoder.close()
+            videoDecoder = mvcDecoder
+            EngineLog.emit(
+                "[SWHost] selected MVCVideoDecoder (edge264, both views) for codec_id="
                 + "\(vStream.pointee.codecpar?.pointee.codec_id.rawValue ?? 0)",
                 category: .swPlayback
             )
@@ -1651,6 +1738,23 @@ final class SoftwarePlaybackHost {
                 forHardwareDecoder: videoDecoder is HardwareVideoDecoder))
             if let reason = opened.preferredFailureDescription {
                 EngineLog.emit("[SWHost] VP9 hardware open failed; using libavcodec: \(reason)",
+                               category: .swPlayback)
+            }
+        } else if usesMVCVideoDecoder {
+            // What the MVC decoder refuses (not 8-bit 4:2:0 progressive) plays its base view, as without the
+            // option; the frame handler was built for the MVC decoder, so it runs without the GPU stages.
+            let opened = try VideoDecoderOpener.openPreferredOrFallback(
+                preferred: videoDecoder,
+                makeFallback: {
+                    let decoder = SoftwareVideoDecoder()
+                    decoder.deinterlaceConfig = self.deinterlaceConfig
+                    return decoder
+                },
+                stream: vStream,
+                onFrame: onFrame)
+            videoDecoder = opened.decoder
+            if let reason = opened.preferredFailureDescription {
+                EngineLog.emit("[SWHost] MVC decoder open failed; using libavcodec (base view only): \(reason)",
                                category: .swPlayback)
             }
         } else {

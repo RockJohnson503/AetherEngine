@@ -72,7 +72,7 @@ func printUsage() {
       aetherctl swdecode [--frames N] <url>
       aetherctl bench [--iterations N] [--json out.json] [--baseline base.json] [--tolerance PCT]
       aetherctl bench --compare <base.json> <new.json> [--tolerance PCT]
-      aetherctl play [--fel [--fel-output]] [--upscale [--line-art]] [--tone-map NITS] [--surface | --window] [--cycle-el SECONDS] [--dv-pin SPEC] [--seconds N] [--live] [--no-sw-escalation] [--standard-join] [--live-start-immediately] [--live-cushion SECONDS] [--live-join-at-start] [--dvr-window N] [--subs <codec-or-lang>]
+      aetherctl play [--fel [--fel-output]] [--mvc] [--upscale [--line-art]] [--tone-map NITS] [--surface | --window] [--cycle-el SECONDS] [--dv-pin SPEC] [--seconds N] [--live] [--no-sw-escalation] [--standard-join] [--live-start-immediately] [--live-cushion SECONDS] [--live-join-at-start] [--dvr-window N] [--subs <codec-or-lang>]
                  [--assert-dv] [--dv-base-layer]
                  [--start-position S] [--switch-audio <index>[@ms]] [--live-reopen-param NAME]
                  [--teletext-page N] [--switch-teletext-page <page|auto>[@ms]]
@@ -86,7 +86,9 @@ func printUsage() {
                      [--audio-stats] [--host-calls play,extractor,setrate,pausestart,reloadlive,seekback,seekfar,pauseseek,pausereload,playreload,extplayreload,reloadnext,subsatload,stopreopen@N[:off]] <url>
                      (full load+play session smoke test; --fel opts into the Profile 7
                       FEL dual-layer route (off by default, as in the engine, and only in
-                      a build with the DualLayerDolbyVision trait); --upscale opts into
+                      a build with the DualLayerDolbyVision trait); --mvc opts into
+                      decoding both views of an H.264 MVC source (off by default,
+                      MVCStereo trait); --upscale opts into
                       upscaling sub-1080p SDR video to the display (#846),
                       --line-art with the line-art scaler for animation, which
                       also takes 1080p and 10-bit SDR (AE#1039);
@@ -111,7 +113,7 @@ func printUsage() {
                       --reload-applying corrects a LoadOption on the playing
                       session through #460's session-preserving reload, repeatable;
                       keys header.<Name>, audio-bridge, preferred-audio,
-                      decode-path, dolby-vision, untagged-color, prefer-dual-layer-dv, is-live
+                      decode-path, dolby-vision, untagged-color, prefer-dual-layer-dv, mvc, is-live
                       (is-live is there to show the refusal: a field that names the
                       session is refused, not silently ignored), default +20 s;
                       --sequential-origin declares a fake-range origin (one unranged
@@ -931,6 +933,9 @@ if first == "play" {
     // `LoadOptions.dualLayerRoute`: `--fel-output` composes the FEL on AVPlayer's own frames instead of the
     // software host's (needs --fel).
     let playFelOutput = takeFlag("--fel-output", from: &rest)
+    // `LoadOptions.decodesMVCStereo`, off by default as in the engine. A build without the MVCStereo trait
+    // accepts and ignores it.
+    let playMVC = takeFlag("--mvc", from: &rest)
     // #846: `LoadOptions.upscalesLowResolutionVideo`, off by default as in the engine.
     // AE#1039: `LoadOptions.upscaleScaler = .lineArt`; implies --upscale.
     let playLineArt = takeFlag("--line-art", from: &rest)
@@ -1231,6 +1236,12 @@ if first == "play" {
                 exit(64)
             }
             optionChanges.append(.preferDualLayerDolbyVision(flag))
+        } else if key == "mvc" {
+            guard let flag = Bool(value) else {
+                print("ERROR: --reload-applying mvc takes true|false, got '\(value)'")
+                exit(64)
+            }
+            optionChanges.append(.decodesMVCStereo(flag))
         } else if key == "is-live" {
             guard let flag = Bool(value) else {
                 print("ERROR: --reload-applying is-live takes true|false, got '\(value)'")
@@ -1244,7 +1255,7 @@ if first == "play" {
             }
             optionChanges.append(.autoplay(flag))
         } else {
-            print("ERROR: --reload-applying key '\(key)' is not one of header.<Name>, audio-bridge, preferred-audio, decode-path, dolby-vision, prefer-dual-layer-dv, fel-mode, is-live, autoplay")
+            print("ERROR: --reload-applying key '\(key)' is not one of header.<Name>, audio-bridge, preferred-audio, decode-path, dolby-vision, prefer-dual-layer-dv, fel-mode, mvc, is-live, autoplay")
             exit(64)
         }
     }
@@ -1335,6 +1346,7 @@ if first == "play" {
                  dolbyVisionHandling: playDVHandling,
                  preferDualLayerDolbyVision: playPreferDualLayerDV,
                  dualLayerRoute: playFelOutput ? .avPlayerOutput : .softwareHost,
+                 decodesMVCStereo: playMVC,
                  upscalesLowResolutionVideo: playUpscale,
                  upscaleScaler: playLineArt ? .lineArt : .automatic,
                  upscalesFullHDVideo: playUpscaleFullHD,

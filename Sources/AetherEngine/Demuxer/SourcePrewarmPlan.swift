@@ -91,16 +91,8 @@ enum SourcePrewarmPlan {
 
     // MARK: - Matroska
 
-    private static let idEBMLHeader: UInt64 = 0x1A45_DFA3
-    private static let idSegment: UInt64 = 0x1853_8067
-    private static let idSeekHead: UInt64 = 0x114D_9B74
-    private static let idSeek: UInt64 = 0x4DBB
-    private static let idSeekID: UInt64 = 0x53AB
-    private static let idSeekPosition: UInt64 = 0x53AC
-    private static let idCluster: UInt64 = 0x1F43_B675
-
     static func isMatroska(_ head: Data) -> Bool {
-        head.count >= 4 && readID(head, at: 0)?.value == idEBMLHeader
+        head.count >= 4 && EBML.readID(head, at: 0)?.value == EBML.idEBMLHeader
     }
 
     /// The lowest absolute offset at or past `headEnd` that the head's SeekHead points at.
@@ -114,12 +106,12 @@ enum SourcePrewarmPlan {
     /// libavformat's matroska demuxer, so the walk has to find the Segment before it can resolve
     /// one.
     static func firstTrailingObject(head: Data, headEnd: Int64) -> Int64? {
-        guard let ebml = readElement(head, at: 0), ebml.id == idEBMLHeader, let ebmlSize = ebml.size
+        guard let ebml = EBML.readElement(head, at: 0), ebml.id == EBML.idEBMLHeader, let ebmlSize = ebml.size
         else { return nil }
         var offset = ebml.headerLength + Int(clamping: ebmlSize)
         // Void / CRC-32 between the EBML header and the Segment are legal; walk until the Segment.
-        while offset < head.count, let element = readElement(head, at: offset) {
-            if element.id == idSegment {
+        while offset < head.count, let element = EBML.readElement(head, at: offset) {
+            if element.id == EBML.idSegment {
                 let dataStart = offset + element.headerLength
                 return firstTrailingObject(inSegment: head, dataStart: dataStart, headEnd: headEnd)
             }
@@ -134,8 +126,8 @@ enum SourcePrewarmPlan {
                                             headEnd: Int64) -> Int64? {
         var offset = dataStart
         var earliest: Int64?
-        while offset < head.count, let element = readElement(head, at: offset) {
-            if element.id == idSeekHead {
+        while offset < head.count, let element = EBML.readElement(head, at: offset) {
+            if element.id == EBML.idSeekHead {
                 guard let size = element.size else { return earliest }
                 let start = offset + element.headerLength
                 let end = min(head.count, start + Int(clamping: size))
@@ -158,89 +150,7 @@ enum SourcePrewarmPlan {
 
     /// The `SeekPosition` of every `Seek` entry in the range whose `SeekID` is not a Cluster.
     private static func seekPositions(_ head: Data, from: Int, to end: Int) -> [Int64] {
-        var positions: [Int64] = []
-        var offset = from
-        while offset < end, let entry = readElement(head, at: offset) {
-            guard let entrySize = entry.size else { return positions }
-            let entryEnd = min(end, offset + entry.headerLength + Int(clamping: entrySize))
-            if entry.id == idSeek {
-                var seekID: UInt64?
-                var position: Int64?
-                var inner = offset + entry.headerLength
-                while inner < entryEnd, let field = readElement(head, at: inner) {
-                    guard let size = field.size else { break }
-                    let valueStart = inner + field.headerLength
-                    let valueEnd = min(entryEnd, valueStart + Int(clamping: size))
-                    if field.id == idSeekID {
-                        seekID = beUInt(head, from: valueStart, to: valueEnd)
-                    } else if field.id == idSeekPosition {
-                        position = beUInt(head, from: valueStart, to: valueEnd).map { Int64(clamping: $0) }
-                    }
-                    inner = valueStart + Int(clamping: size)
-                }
-                if let position, position >= 0, seekID != idCluster {
-                    positions.append(position)
-                }
-            }
-            offset = entryEnd > offset ? entryEnd : end
-        }
-        return positions
-    }
-
-    private struct Element {
-        let id: UInt64
-        /// Nil for the unknown-size form, which only a Segment or Cluster uses.
-        let size: UInt64?
-        let headerLength: Int
-    }
-
-    private static func readElement(_ data: Data, at offset: Int) -> Element? {
-        guard let id = readID(data, at: offset),
-              let size = readSize(data, at: offset + id.length)
-        else { return nil }
-        return Element(id: id.value, size: size.value, headerLength: id.length + size.length)
-    }
-
-    private static func readID(_ data: Data, at offset: Int) -> (value: UInt64, length: Int)? {
-        guard offset >= 0, offset < data.count else { return nil }
-        let base = data.startIndex + offset
-        let first = data[base]
-        guard first != 0 else { return nil }
-        var length = 0
-        for i in 0..<4 where first & (0x80 >> UInt8(i)) != 0 {
-            length = i + 1
-            break
-        }
-        guard length > 0, offset + length <= data.count else { return nil }
-        var value: UInt64 = 0
-        for i in 0..<length { value = (value << 8) | UInt64(data[base + i]) }
-        return (value, length)
-    }
-
-    private static func readSize(_ data: Data, at offset: Int) -> (value: UInt64?, length: Int)? {
-        guard offset >= 0, offset < data.count else { return nil }
-        let base = data.startIndex + offset
-        let first = data[base]
-        guard first != 0 else { return nil }
-        var length = 0
-        for i in 0..<8 where first & (0x80 >> UInt8(i)) != 0 {
-            length = i + 1
-            break
-        }
-        guard length > 0, offset + length <= data.count else { return nil }
-        var value = UInt64(first & (0xFF >> UInt8(length)))
-        for i in 1..<length { value = (value << 8) | UInt64(data[base + i]) }
-        // All value bits set is the unknown-length form.
-        let unknown = (UInt64(1) << (7 * UInt64(length))) - 1
-        return (value == unknown ? nil : value, length)
-    }
-
-    private static func beUInt(_ data: Data, from: Int, to end: Int) -> UInt64? {
-        guard from >= 0, end <= data.count, from < end, end - from <= 8 else { return nil }
-        let base = data.startIndex
-        var value: UInt64 = 0
-        for i in from..<end { value = (value << 8) | UInt64(data[base + i]) }
-        return value
+        EBML.seekEntries(head, from: from, to: end).filter { $0.id != EBML.idCluster }.map(\.position)
     }
 
     // MARK: - MP4

@@ -20,6 +20,9 @@ extension AetherEngine {
         /// A Profile 7 FEL source's enhancement layer folded into the Profile 8.1 RPU on the native route: the
         /// stream's mapping kept, its luma curve lifted by the scene's residual (trait `DolbyVisionFelCurves`).
         case dolbyVisionFelCurves = "DolbyVisionFelCurves"
+        /// Both views of an H.264 MVC (3D Blu-ray) source for `LoadOptions.decodesMVCStereo`: the base view on
+        /// screen, the dependent view through `AetherEngine.mvcDependentView(for:)` (trait `MVCStereo`).
+        case mvcStereo = "MVCStereo"
 
         /// The package trait that compiles the component.
         public var traitName: String { rawValue }
@@ -53,6 +56,12 @@ extension AetherEngine {
                 #endif
             case .dolbyVisionFelCurves:
                 #if DolbyVisionFelCurves
+                return true
+                #else
+                return false
+                #endif
+            case .mvcStereo:
+                #if MVCStereo
                 return true
                 #else
                 return false

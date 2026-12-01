@@ -990,12 +990,14 @@ extension AetherEngine {
 
     /// User-facing label for the active video decoder. nil when no video track (AV_CODEC_ID_NONE).
     /// isSoftware describes the decoder, not the playback path: the software host can use VideoToolbox.
-    static func videoDecoderLabel(codecID: AVCodecID, isSoftware: Bool) -> String? {
+    /// isMVC names edge264, which decodes both views of an H.264 MVC track in place of libavcodec.
+    static func videoDecoderLabel(codecID: AVCodecID, isSoftware: Bool, isMVC: Bool = false) -> String? {
         guard codecID != AV_CODEC_ID_NONE else { return nil }
         let name: String = {
             guard let cstr = avcodec_get_name(codecID) else { return "video" }
             return String(cString: cstr).uppercased()
         }()
+        if isMVC { return "edge264 \(name) MVC (SW)" }
         if isSoftware {
             switch codecID {
             case AV_CODEC_ID_AV1: return "dav1d \(name) (SW)"

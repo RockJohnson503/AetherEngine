@@ -799,6 +799,11 @@ public final class AetherEngine: ObservableObject {
     /// through the engine, so `sourceVideoStreamFormat` is the only description a host has.
     @Published public internal(set) var decodedVideoFormat: DecodedVideoFormat? = nil
 
+    /// True once the MVC decoder delivered a frame with its dependent view (`LoadOptions.decodesMVCStereo`):
+    /// from then on `mvcDependentView(for:)` answers for the frames on screen. False before load, on every
+    /// other source, without the `MVCStereo` trait, and when the session fell back to the base view alone.
+    @Published public internal(set) var isMVCStereoActive: Bool = false
+
     /// Container libavformat opened ("matroska,webm", "mpegts", "mov,mp4,m4a,3gp,3g2,mj2"), nil before load
     /// and on the native HLS bypass (AVFoundation opens that one, there is no libav context to ask). This is
     /// the container that ARRIVED: on a remux or transcode session it differs from the one the host's library
@@ -2839,6 +2844,19 @@ public final class AetherEngine: ObservableObject {
     /// Readable off the main actor. Empty on the SW and audio paths, which have no producer shift (#260).
     public nonisolated var presentationAxisMap: PresentationAxisMap {
         presentationAxisMirror.get()
+    }
+
+    /// Where the MVC decoder keeps each frame's dependent view for `mvcDependentView(for:)`. Cleared with the
+    /// item's state, on stop and on every load.
+    let mvcDependentViews = MVCDependentViewTable()
+
+    /// The MVC dependent view decoded with `baseView`, a frame of this session's picture as the display layer
+    /// holds it (its `sampleBufferRenderer.displayedPixelBuffer()`). nil when there is none: not an MVC
+    /// session (`isMVCStereoActive`), a picture whose dependent view was missing, or a buffer the decoder did
+    /// not deliver. Readable off the main actor, from a render loop. Which view is the left eye is
+    /// `sourceVideoStereoLayout` (`.frameSequence`).
+    public nonisolated func mvcDependentView(for baseView: CVPixelBuffer) -> CVPixelBuffer? {
+        mvcDependentViews.dependentView(for: baseView)
     }
 
     /// Host observer for per-frame presentation times (#260). Held here so it survives across loads and is
@@ -6590,7 +6608,8 @@ public final class AetherEngine: ObservableObject {
                 }
                 activeVideoDecoder = Self.videoDecoderLabel(
                     codecID: detectedCodecID,
-                    isSoftware: !(softwareHost?.usesHardwareVideoDecoder ?? false)
+                    isSoftware: !(softwareHost?.usesHardwareVideoDecoder ?? false),
+                    isMVC: softwareHost?.usesMVCVideoDecoder ?? false
                 )
                 // AE#462: the host's own resolved index, not the engine's pick. The pick says which
                 // track was ASKED for; only the host knows whether a decoder opened for it, and this
@@ -8003,6 +8022,8 @@ public final class AetherEngine: ObservableObject {
         sourceVideoStreamFormat = nil
         sourceVideoStereoLayout = nil
         decodedVideoFormat = nil
+        isMVCStereoActive = false
+        mvcDependentViews.removeAll()
         sourceVideoCodecName = nil
         sourceContainerFormat = nil
         sourceVideoWidth = 0
@@ -9391,6 +9412,8 @@ public final class AetherEngine: ObservableObject {
         activeUpscale = nil
         activeVideoProcessing = nil
         decodedVideoFormat = nil
+        isMVCStereoActive = false
+        mvcDependentViews.removeAll()
         // #314: same detach on the software path, where the outgoing renderer's decode thread is what
         // can still hand a frame over while the next host comes up.
         // The window shows this session's layer: close it while the host still feeds that layer, and

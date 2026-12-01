@@ -797,6 +797,26 @@ public struct LoadOptions: Sendable, Equatable {
     /// field: `reloadAtCurrentPosition(applying:)` carries a change (a viewer's per-title 2D / 3D choice).
     public var stereoPresentation: StereoPresentation = .automatic
 
+    /// Opt in to decoding both views of an H.264 MVC source: a 3D Blu-ray remux whose Matroska `StereoMode`
+    /// is `block_lr` / `block_rl` (`AetherEngine.sourceVideoStereoLayout` `.frameSequence`). Such a source
+    /// plays on `SoftwarePlaybackHost` either way, which shows its base view in 2D. With this on it is
+    /// decoded by the MVC decoder instead of libavcodec: the base view still goes to the display layer, and
+    /// the dependent view of each frame is kept for the host to read through
+    /// `AetherEngine.mvcDependentView(for:)`. `AetherEngine.isMVCStereoActive` turns true at the first one.
+    /// The engine does not present the two views as stereo: composing them is the host's, and
+    /// `sourceVideoStereoLayout` says which one is the left eye. This is not `stereoPresentation`, which is
+    /// MV-HEVC and frame packing on the system's own stereo presentation; the two are independent.
+    ///
+    /// Only seekable VOD with 8-bit 4:2:0 video takes it. Anything the MVC decoder cannot open (another
+    /// format, a live source) plays its base view through libavcodec as without the option;
+    /// `AetherEngine.activeVideoDecoder` says which decoder runs. A Blu-ray disc source (M2TS, the dependent
+    /// view in its own stream) is not covered. Default false.
+    ///
+    /// Needs the `MVCStereo` package trait (off by default): without it this is accepted and changes nothing
+    /// (`AetherEngine.OptionalComponent.mvcStereo`). A tuning field: `reloadAtCurrentPosition(applying:)`
+    /// carries a change (a viewer's 2D / 3D choice).
+    public var decodesMVCStereo: Bool = false
+
     /// Treat the source as a live stream. `seek(to:)` becomes a no-op; `isLive` surface reflects this for host UIs. Set explicitly: auto-detection from `probe.durationSeconds == 0` is too noisy (VOD MKVs with broken duration headers). Default `false`.
     public var isLive: Bool
 
@@ -1406,6 +1426,7 @@ public struct LoadOptions: Sendable, Equatable {
         objectAudioRendering: ObjectAudioRendering = .off,
         rendersDTSXObjectAudio: Bool = true,
         stereoPresentation: StereoPresentation = .automatic,
+        decodesMVCStereo: Bool = false,
         isLive: Bool = false,
         audioOnly: Bool = false,
         dvrWindowSeconds: Double? = nil,
@@ -1488,6 +1509,7 @@ public struct LoadOptions: Sendable, Equatable {
         self.objectAudioRendering = objectAudioRendering
         self.rendersDTSXObjectAudio = rendersDTSXObjectAudio
         self.stereoPresentation = stereoPresentation
+        self.decodesMVCStereo = decodesMVCStereo
         self.isLive = isLive
         self.audioOnly = audioOnly
         self.dvrWindowSeconds = dvrWindowSeconds
