@@ -3294,6 +3294,7 @@ How a 3D source is presented where the system shows stereo (visionOS; every othe
 
 - `StereoPresentation.automatic` keeps an MV-HEVC stream's second view (`lhvC` in the init) and presents the side-by-side or over-under packing a container declares (Matroska `StereoMode`).
 - `.sideBySide` / `.overUnder` say what a file's name alone says.
+- `.multiview` keeps an MV-HEVC stream's second view, as `.automatic` does, and plays a packed frame as it is (2D). It is for a host that splits packed frames itself.
 - `.mono` plays 2D.
 - A stereo session declares `REQ-VIDEO-LAYOUT="CH-STEREO"` (EXT-X-VERSION 12), and a packed frame gets Apple's `vexu` in its sample entry.
 - Frame packing is signalled on HEVC only (AVPlayer refuses a packed H.264 init over HLS), so a packed H.264 frame plays 2D.

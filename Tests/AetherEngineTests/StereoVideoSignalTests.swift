@@ -33,6 +33,15 @@ struct StereoVideoSignalTests {
         #expect(resolve(.automatic, container: (AV_STEREO3D_FRAMESEQUENCE, false)) == nil)
     }
 
+    @Test("under .multiview an MV-HEVC stream keeps its second view and a packed frame plays 2D")
+    func multiviewOnly() {
+        #expect(resolve(.multiview, multilayer: true) == .multiview)
+        #expect(resolve(.multiview, AV_CODEC_ID_H264, multilayer: true) == nil)
+        #expect(resolve(.multiview, container: (AV_STEREO3D_SIDEBYSIDE, false)) == nil)
+        #expect(resolve(.multiview, container: (AV_STEREO3D_TOPBOTTOM, true)) == nil)
+        #expect(resolve(.multiview, multilayer: true, stereoSystem: false) == nil)
+    }
+
     @Test("the host's choice wins: a name says side by side, or the user wants 2D")
     func hostChoice() {
         #expect(resolve(.sideBySide) == .framePacked(.init(kind: .sideBySide, reversed: false)))

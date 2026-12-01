@@ -10,7 +10,13 @@ the public-API contract.
 
 ## [Unreleased]
 
-_Nothing yet._
+### Added
+
+- **Hosts can keep MV-HEVC stereo and split packed frames themselves.** `StereoPresentation.multiview`
+  keeps an MV-HEVC stream's second view and plays a side-by-side or over-under frame 2D. Before, such a
+  host had to pick `.automatic`, where the system also shows the packed frame in stereo on top of the
+  host's own split, or `.mono`, which drops MV-HEVC's second view too. `aetherctl serve` takes it as
+  `--stereo multiview`.
 
 ## [7.79.1] - 2026-12-07
 
