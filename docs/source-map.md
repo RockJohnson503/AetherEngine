@@ -634,7 +634,7 @@ Notes:
 | `PumpRelaxationRateProbe.swift` | AE#850: whether the pump keeps up with real time at the relaxed QoS. |
 | `RefusingSourceReviveBudget.swift` | #377: how long a session keeps trying a source that refuses it, as one number. |
 | `StereoVideoSignal.swift` | `StereoPresentation` (`LoadOptions.stereoPresentation`), `VideoStereoLayout` (what the source declares, `sourceVideoStereoLayout`) and how the native path signals frame-packed 3D in the served HLS. |
-| `VideoProjection.swift` | `VideoProjection`: the 180° or 360° projection the source declares (`sourceVideoProjection`). |
+| `VideoProjection.swift` | `VideoProjection`: the projection the source declares, 180°, 360° or flat (`sourceVideoProjection`). |
 | `MVCParameterSets.swift` | The SPS, PPS and subset SPS an MVC decode needs, gathered from the avcC, the mvcC and the stream, and replayed to the decoder after a flush. |
 | `HDR10PlusDetectionProbe.swift` | `probe(url:detecting:)`: the opt-in HDR10+ / HDR Vivid pre-playback scan, its bounds and `ProbeDetail`. |
 | `HDR10PlusMetadataScan.swift` | Decoder-free HDR10+ confirmation from T.35 SEI / OBU or Matroska side data, for playback and the probe. |

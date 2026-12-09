@@ -50,7 +50,7 @@ The engine sends a format to hardware when the platform can decode it, and to it
 - **A 3D session the system refuses** at startup falls back to 2D at the same position instead of failing. See [api.md › stereoPresentation](api.md#stereopresentation).
 - **3D Blu-ray MVC, both views (opt-in):** with the `MVCStereo` trait, `LoadOptions.decodesMVCStereo` decodes both views of an H.264 MVC remux. The base view plays as the 2D picture, and the host fetches the other view with `mvcDependentView(for:)` to draw the two eyes. Without it the base view plays 2D. This is not Apple spatial video. See [api.md › decodesMVCStereo](api.md#decodesmvcstereo).
 - **The declared 3D layout** is published on every platform (`sourceVideoStereoLayout`), so a host can badge a 3D title or draw its views itself. See [api.md › Stereo layout](api.md#stereo-layout).
-- **The declared 180° / 360° projection** is published on every platform (`sourceVideoProjection`), so a host can map the picture onto a sphere itself. The engine presents it flat. See [api.md › Projection](api.md#projection).
+- **The declared 180° / 360° projection** is published on every platform (`sourceVideoProjection`), so a host can map the picture onto a sphere. The engine itself maps nothing onto one. See [api.md › Projection](api.md#projection).
 
 ## HDR and Dolby Vision
 

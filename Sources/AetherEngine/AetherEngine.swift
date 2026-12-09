@@ -845,7 +845,7 @@ public final class AetherEngine: ObservableObject {
 
     /// The projection the source declares, read at load: the video stream's `AV_PKT_DATA_SPHERICAL` (an
     /// MP4's `sv3d`, APMP's `vexu { proj }`, Matroska `Projection`), for a host that maps 180° or 360° video
-    /// onto a sphere itself. The engine presents every source flat. nil before load, without video, when
+    /// onto a sphere. The engine itself maps nothing onto one. nil before load, without video, when
     /// the source declares none and on the probe-free remote-HLS bypass.
     @Published public internal(set) var sourceVideoProjection: VideoProjection? = nil
 

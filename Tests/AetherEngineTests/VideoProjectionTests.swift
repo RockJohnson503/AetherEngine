@@ -10,24 +10,34 @@ struct VideoProjectionTests {
     @Test("the declared projection reads as the source says, a VR180 tile as the front half")
     func declaredProjection() {
         let quarter = UInt32(1) << 30
-        func projection(_ type: AVSphericalProjection,
-                        _ bounds: (UInt32, UInt32, UInt32, UInt32) = (0, 0, 0, 0)) -> VideoProjection {
-            VideoProjection.resolve(type, bounds: (left: bounds.0, top: bounds.1, right: bounds.2, bottom: bounds.3))
+        func projection(_ type: AVSphericalProjection, bounds: (UInt32, UInt32, UInt32, UInt32) = (0, 0, 0, 0),
+                        padding: UInt32 = 0) -> VideoProjection {
+            var mapping = AVSphericalMapping()
+            mapping.projection = type
+            (mapping.bound_left, mapping.bound_top, mapping.bound_right, mapping.bound_bottom) = bounds
+            mapping.padding = padding
+            return VideoProjection.resolve(mapping)
         }
         #expect(projection(AV_SPHERICAL_EQUIRECTANGULAR) == .equirectangular)
         #expect(projection(AV_SPHERICAL_HALF_EQUIRECTANGULAR) == .halfEquirectangular)
-        #expect(projection(AV_SPHERICAL_EQUIRECTANGULAR_TILE, (quarter, 0, quarter, 0)) == .halfEquirectangular)
-        // An uneven split within 1% of the width still reads as the front half, a wider one does not.
-        let off = quarter / 200, beyond = quarter / 20
-        #expect(projection(AV_SPHERICAL_EQUIRECTANGULAR_TILE, (quarter + off, 0, quarter - off, 0)) == .halfEquirectangular)
-        #expect(projection(AV_SPHERICAL_EQUIRECTANGULAR_TILE, (quarter + beyond, 0, quarter - beyond, 0)) == .other)
-        // Any other part of the sphere is not.
-        #expect(projection(AV_SPHERICAL_EQUIRECTANGULAR_TILE, (quarter * 2, 0, 0, 0)) == .other)
-        #expect(projection(AV_SPHERICAL_EQUIRECTANGULAR_TILE, (quarter, quarter / 2, quarter, quarter / 2)) == .other)
-        for type in [AV_SPHERICAL_CUBEMAP, AV_SPHERICAL_RECTILINEAR, AV_SPHERICAL_FISHEYE,
-                     AV_SPHERICAL_PARAMETRIC_IMMERSIVE] {
-            #expect(projection(type) == .other)
-        }
+        #expect(projection(AV_SPHERICAL_EQUIRECTANGULAR_TILE, bounds: (quarter, 0, quarter, 0)) == .halfEquirectangular)
+        // An uneven split within 1% of the width still reads as the front half, a wider one is a tile.
+        let off = quarter / 200, beyond = quarter / 16
+        #expect(projection(AV_SPHERICAL_EQUIRECTANGULAR_TILE, bounds: (quarter + off, 0, quarter - off, 0))
+                == .halfEquirectangular)
+        #expect(projection(AV_SPHERICAL_EQUIRECTANGULAR_TILE, bounds: (quarter + beyond, 0, quarter - beyond, 0))
+                == .equirectangularTile(left: 0.265625, top: 0, right: 0.234375, bottom: 0))
+        // Any other part of the sphere is a tile, with the fraction left out on each side.
+        #expect(projection(AV_SPHERICAL_EQUIRECTANGULAR_TILE, bounds: (quarter * 2, 0, 0, 0))
+                == .equirectangularTile(left: 0.5, top: 0, right: 0, bottom: 0))
+        #expect(projection(AV_SPHERICAL_EQUIRECTANGULAR_TILE, bounds: (quarter, quarter / 2, quarter, quarter / 2))
+                == .equirectangularTile(left: 0.25, top: 0.125, right: 0.25, bottom: 0.125))
+        #expect(projection(AV_SPHERICAL_CUBEMAP, padding: 4) == .cubemap(padding: 4))
+        #expect(projection(AV_SPHERICAL_FISHEYE) == .fisheye)
+        #expect(projection(AV_SPHERICAL_PARAMETRIC_IMMERSIVE) == .parametricImmersive)
+        #expect(projection(AV_SPHERICAL_RECTILINEAR) == .rectilinear)
+        // A projection this list does not name yet.
+        #expect(projection(AVSphericalProjection(rawValue: 99)) == .other)
     }
 
     @Test("a load publishes the declared projection, a reload keeps it, stop clears it")
