@@ -12,6 +12,12 @@ the public-API contract.
 
 ### Added
 
+- **Hosts can read the projection a 180° or 360° source declares.** `sourceVideoProjection` publishes a
+  `VideoProjection` at load: the whole sphere (`.equirectangular`), its front half (`.halfEquirectangular`,
+  from APMP `hequ` or a VR180 tile), or `.other`. It is read from the stream's spherical side data (an
+  MP4's `sv3d`, APMP's `vexu { proj }`, Matroska `Projection`). Before, a host could only guess it from
+  the file name. The engine still presents every source flat.
+
 - **Hosts can keep MV-HEVC stereo and split packed frames themselves.** `StereoPresentation.multiview`
   keeps an MV-HEVC stream's second view and plays a side-by-side or over-under frame 2D. Before, such a
   host had to pick `.automatic`, where the system also shows the packed frame in stereo on top of the

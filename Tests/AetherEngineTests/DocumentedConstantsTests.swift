@@ -800,4 +800,11 @@ final class DocumentedConstantsTests: XCTestCase {
         XCTAssertEqual(MVCDependentViewTable.maxEntries, 64)
         assertDocumented("Up to 64 frames are kept", try documentation())
     }
+
+    // MARK: - Projection (docs/api.md, Projection)
+
+    func testFrontHalfBoundToleranceMatchesDocumentation() throws {
+        XCTAssertEqual(VideoProjection.frontHalfBoundTolerance, 0.01)
+        assertDocumented("Up to 1% of the width either way still reads `.halfEquirectangular`", try documentation())
+    }
 }

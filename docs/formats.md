@@ -376,6 +376,7 @@ This covers H.264 that carries both stereo views inside one track. That is how a
   - Both views are decoded on the CPU. M2TS, where the dependent view is a separate stream, is not covered.
 - **Stereo on visionOS.** There, `LoadOptions.stereoPresentation` (default `.automatic`) keeps an MV-HEVC stream's second view. It also presents an HEVC side-by-side or over-under packing as stereo when the container declares it (Matroska `StereoMode`). A host can name the packing per title too (`.sideBySide`, `.overUnder`), or keep MV-HEVC alone and split packed frames itself (`.multiview`). Packing is signalled on HEVC only, so packed H.264 plays 2D. Every other platform plays all of these 2D as described above. See [api › `stereoPresentation`](api.md#stereopresentation).
 - `$sourceVideoStereoLayout` names the layout the source declares, on every platform and whatever the presentation ([api › Stereo layout](api.md#stereo-layout)).
+- 180° and 360° video plays flat. `$sourceVideoProjection` names the projection the source declares (`sv3d`, APMP `proj`, Matroska `Projection`), for a host that maps it onto a sphere ([api › Projection](api.md#projection)).
 
 ### Deinterlacing
 

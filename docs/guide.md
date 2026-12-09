@@ -999,6 +999,7 @@ Details in [formats.md › Audio shaping](formats.md#audio-shaping).
 | `decodesMVCStereo` | Decodes both views of a 3D Blu-ray MVC remux, so the host can draw the two eyes with `mvcDependentView(for:)`. Needs the `MVCStereo` trait ([api.md](api.md#decodesmvcstereo)) | false |
 | `$sourceVideoScan` | Read-only: progressive or interlaced, so a panel can say 1080i instead of guessing 1080p (AE#983) | |
 | `$sourceVideoStereoLayout` | Read-only: the 3D layout the source declares (side by side, over-under, MV-HEVC), so a host need not guess it from the file name | |
+| `$sourceVideoProjection` | Read-only: the projection a 180° or 360° source declares (equirectangular, its front half), so a host that maps it onto a sphere need not guess it from the file name | |
 
 Every option with its contract: [api.md › LoadOptions](api.md#loadoptions).
 
