@@ -375,7 +375,7 @@ This covers H.264 that carries both stereo views inside one track. That is how a
   - Upscaling does not run on such a session, and `activeUpscale` stays nil.
   - Both views are decoded on the CPU. M2TS, where the dependent view is a separate stream, is not covered.
 - **Stereo on visionOS.** There, `LoadOptions.stereoPresentation` (default `.automatic`) keeps an MV-HEVC stream's second view. It also presents an HEVC side-by-side or over-under packing as stereo when the container declares it (Matroska `StereoMode`). A host can name the packing per title too (`.sideBySide`, `.overUnder`), or keep MV-HEVC alone and split packed frames itself (`.multiview`). Packing is signalled on HEVC only, so packed H.264 plays 2D. Every other platform plays all of these 2D as described above. See [api › `stereoPresentation`](api.md#stereopresentation).
-- `$sourceVideoStereoLayout` names the layout the source declares, on every platform and whatever the presentation ([api › Stereo layout](api.md#stereo-layout)).
+- `$sourceVideoStereoLayout` names the layout the source declares, on every platform and whatever the presentation. When the stream has no declaration, an on-demand H.264 or HEVC title can still name the arrangement of the two views in its first key packet. The engine reports that layout to the host after the first picture, without changing the presentation ([api › Stereo layout](api.md#stereo-layout)).
 
 ### Deinterlacing
 

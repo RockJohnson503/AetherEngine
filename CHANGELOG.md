@@ -12,6 +12,10 @@ the public-API contract.
 
 ### Added
 
+- **Hosts can read a packed 3D layout even when the container says nothing.** For on-demand H.264
+  and HEVC video, `$sourceVideoStereoLayout` can now report side-by-side or over-under packing once
+  the first picture is ready. This does not change how the engine plays the video.
+
 - **Hosts can keep MV-HEVC stereo and split packed frames themselves.** `StereoPresentation.multiview`
   keeps an MV-HEVC stream's second view and plays a side-by-side or over-under frame 2D. Before, such a
   host had to pick `.automatic`, where the system also shows the packed frame in stereo on top of the
